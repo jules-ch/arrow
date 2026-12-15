@@ -1,0 +1,62 @@
+# Fork-only: x86 figures for the numpy_to_arrow null bitmap patch.
+# Builds pyarrow 26.0.1 before/after the patch and benchmarks both on the same runner.
+name: Null bitmap bench (x86)
+
+on:
+  push:
+    branches:
+      - numpy-nat-bitmap-bench-x86
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch the 26.0.1 tag
+        run: |
+          git fetch --no-tags https://github.com/apache/arrow.git \
+            refs/tags/apache-arrow-26.0.1:refs/tags/apache-arrow-26.0.1
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: bench
+          create-args: >-
+            python=3.12
+            libarrow-all=26.0.1
+            cxx-compiler
+            cmake
+            ninja
+            pip
+            cython>=3.1
+            numpy>=2.0
+            scikit-build-core>=1.0
+            setuptools_scm>=8
+            libcst>=1.8.6
+            matplotlib
+      - name: Build and benchmark
+        run: .github/null_bitmap_bench/run.sh . results
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f results/report.md ]; then
+            cat results/report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: null-bitmap-bench-x86
+          path: |
+            results/*.json
+            results/*.md
+            results/*.txt
+            results/*.diff
+            results/*.log
+            results/*.png
