@@ -17,6 +17,7 @@ WORK=$OUT/work
 ROUNDS=${ROUNDS:-2}
 export REPEAT=${REPEAT:-15}
 export CMAKE_PREFIX_PATH=$CONDA_PREFIX
+export PYARROW_WITH_GANDIVA=0  # libarrow-all ships Gandiva, but pyarrow's Gandiva needs LLVM
 export CMAKE_BUILD_PARALLEL_LEVEL=${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}
 
 mkdir -p "$WORK/src/before" "$WORK/src/after" "$WORK/wheels" "$WORK/site"
@@ -31,7 +32,6 @@ for v in before after; do
   SETUPTOOLS_SCM_PRETEND_VERSION_FOR_PYARROW=$version SETUPTOOLS_SCM_PRETEND_VERSION=$version \
     python -m pip wheel -v --no-build-isolation --no-deps "$WORK/src/$v/python" \
       --config-settings=cmake.build-type=Release \
-      --config-settings=cmake.define.PYARROW_BUILD_GANDIVA=OFF \
       -w "$WORK/wheels/$v" > "$OUT/build_$v.log" 2>&1 \
     || { tail -100 "$OUT/build_$v.log"; exit 1; }
   python -m pip install -q --no-deps --target "$WORK/site/$v" "$WORK"/wheels/$v/*.whl
