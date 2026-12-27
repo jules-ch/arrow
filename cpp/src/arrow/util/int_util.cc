@@ -610,6 +610,9 @@ Status IntegersInRange(const ArraySpan& values, CType bound_lower, CType bound_u
                            ToChars(bound_upper));
   };
 
+  if (values.GetNullCount() == values.length) {
+    return Status::OK();
+  }
   const CType* values_data = values.GetValues<CType>(1);
   const uint8_t* bitmap = values.buffers[0].data;
   OptionalBitBlockCounter values_bit_counter(bitmap, values.offset, values.length);
@@ -617,48 +620,21 @@ Status IntegersInRange(const ArraySpan& values, CType bound_lower, CType bound_u
   int64_t offset_position = values.offset;
   while (position < values.length) {
     BitBlockCount block = values_bit_counter.NextBlock();
-    bool block_out_of_bounds = false;
-    if (block.popcount == block.length) {
-      // Fast path: branchless
-      int64_t i = 0;
-      for (int64_t chunk = 0; chunk < block.length / 8; ++chunk) {
-        // Let the compiler unroll this
-        for (int j = 0; j < 8; ++j) {
-          block_out_of_bounds |= IsOutOfBounds(values_data[i++]);
-        }
-      }
-      for (; i < block.length; ++i) {
-        block_out_of_bounds |= IsOutOfBounds(values_data[i]);
-      }
-    } else if (block.popcount > 0) {
-      // Values have nulls, must only boundscheck non-null values
-      int64_t i = 0;
-      for (int64_t chunk = 0; chunk < block.length / 8; ++chunk) {
-        // Let the compiler unroll this
-        for (int j = 0; j < 8; ++j) {
-          block_out_of_bounds |= IsOutOfBoundsMaybeNull(
-              values_data[i], bit_util::GetBit(bitmap, offset_position + i));
-          ++i;
-        }
-      }
-      for (; i < block.length; ++i) {
-        block_out_of_bounds |= IsOutOfBoundsMaybeNull(
-            values_data[i], bit_util::GetBit(bitmap, offset_position + i));
+    // Not a bool: on x86, clang spills a wide bool reduction to the stack.
+    uint8_t block_out_of_bounds = 0;
+    if (block.popcount > 0) {
+      // Check all values regardless of validity: this vectorizes well. Null slots
+      // may hold any value, so a block that fails is checked again below.
+      for (int64_t i = 0; i < block.length; ++i) {
+        block_out_of_bounds |= static_cast<uint8_t>(IsOutOfBounds(values_data[i]));
       }
     }
     if (ARROW_PREDICT_FALSE(block_out_of_bounds)) {
-      if (values.GetNullCount() > 0) {
-        for (int64_t i = 0; i < block.length; ++i) {
-          if (IsOutOfBoundsMaybeNull(values_data[i],
-                                     bit_util::GetBit(bitmap, offset_position + i))) {
-            return GetErrorMessage(values_data[i]);
-          }
-        }
-      } else {
-        for (int64_t i = 0; i < block.length; ++i) {
-          if (IsOutOfBounds(values_data[i])) {
-            return GetErrorMessage(values_data[i]);
-          }
+      for (int64_t i = 0; i < block.length; ++i) {
+        bool is_valid = block.popcount == block.length ||
+                        bit_util::GetBit(bitmap, offset_position + i);
+        if (IsOutOfBoundsMaybeNull(values_data[i], is_valid)) {
+          return GetErrorMessage(values_data[i]);
         }
       }
     }
