@@ -421,22 +421,6 @@ static void GenerateBitsUnrolled(benchmark::State& state) {
   BenchmarkGenerateBits<GenerateBitsUnrolledFunctor>(state, state.range(0));
 }
 
-// Contiguous bytes tested with a predicate through a stateful generator.
-static void GenerateBitsUnrolledFromBytes(benchmark::State& state) {
-  const int64_t num_bits = state.range(0) * 8;
-  std::shared_ptr<Buffer> values = CreateRandomBuffer(num_bits);
-  std::shared_ptr<Buffer> buffer = CreateRandomBuffer(state.range(0));
-  const uint8_t* data = values->data();
-  uint8_t* bitmap = buffer->mutable_data();
-
-  for (auto _ : state) {
-    const uint8_t* cur = data;
-    internal::GenerateBitsUnrolled(bitmap, 0, num_bits, [&] { return *cur++ < 128; });
-    benchmark::ClobberMemory();
-  }
-  state.SetItemsProcessed(state.iterations() * num_bits);
-}
-
 static void VisitBits(benchmark::State& state) {
   BenchmarkVisitBits<VisitBitsFunctor>(state, state.range(0));
 }
@@ -561,7 +545,6 @@ BENCHMARK(FirstTimeBitmapWriter)->Arg(kBufferSize);
 
 BENCHMARK(GenerateBits)->Arg(kBufferSize);
 BENCHMARK(GenerateBitsUnrolled)->Arg(kBufferSize);
-BENCHMARK(GenerateBitsUnrolledFromBytes)->Arg(kBufferSize);
 
 BENCHMARK(CopyBitmapWithoutOffset)->Arg(kBufferSize);
 BENCHMARK(CopyBitmapWithOffset)->Arg(kBufferSize);

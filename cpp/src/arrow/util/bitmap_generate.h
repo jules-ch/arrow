@@ -86,11 +86,11 @@ void GenerateBitsUnrolled(uint8_t* bitmap, int64_t start_offset, int64_t length,
 
   int64_t remaining_bytes = remaining / 8;
   while (remaining_bytes-- > 0) {
-    current_byte = 0;
+    uint8_t byte = 0;
     for (int i = 0; i < 8; ++i) {
-      current_byte |= static_cast<uint8_t>(g()) << i;
+      byte |= static_cast<uint8_t>(g() << i);
     }
-    *cur++ = current_byte;
+    *cur++ = byte;
   }
 
   int64_t remaining_bits = remaining % 8;
